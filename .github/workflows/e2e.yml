@@ -1,0 +1,199 @@
+# End-to-end suite: slower, so it runs on pull requests, nightly and on demand (not every push).
+#  app       -> builds the single runnable jar (React bundled inside Spring Boot)
+#  api       -> REST Assured suite (Allure results)
+#  ui        -> Selenium + Cucumber + TestNG, headless Chrome AND Firefox (matrix)
+#  perf      -> k6 smoke test with thresholds
+#  report    -> one combined Allure report (API + UI on both browsers)
+name: E2E
+
+on:
+  pull_request:
+  schedule:
+    - cron: "17 7 * * *"   # nightly, ~2-3 AM Toronto time
+  workflow_dispatch:
+    inputs:
+      tags:
+        description: "Cucumber tag expression (optional), e.g. @smoke"
+        required: false
+        default: ""
+
+concurrency:
+  group: e2e-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  app:
+    name: Build app jar
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+      - name: Build React into Spring Boot's static folder
+        working-directory: frontend
+        run: npm ci --no-audit --no-fund && npm run build:backend
+      - run: ./mvnw -B -ntp -pl backend package -DskipTests
+      - uses: actions/upload-artifact@v4
+        with:
+          name: banklite-jar
+          path: backend/target/banklite.jar
+          retention-days: 3
+
+  api:
+    name: API tests (REST Assured)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+      - run: ./mvnw -B -ntp -pl backend test -Dgroups=api -Djacoco.skip=true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: allure-results-api
+          path: backend/target/allure-results/
+          if-no-files-found: ignore
+
+  ui:
+    name: UI tests (${{ matrix.browser }})
+    needs: app
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chrome, firefox]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+      - uses: actions/download-artifact@v4
+        with:
+          name: banklite-jar
+      - name: Start BankLite (H2 + demo data)
+        run: |
+          nohup java -jar banklite.jar > app.log 2>&1 &
+          for i in $(seq 1 60); do
+            curl -sf http://localhost:8080/actuator/health | grep -q UP && echo "App is up" && exit 0
+            sleep 2
+          done
+          cat app.log; exit 1
+      # GitHub's Ubuntu runners ship Chrome and Firefox; Selenium Manager resolves the drivers.
+      - name: Run Cucumber scenarios
+        run: >
+          ./mvnw -B -ntp -Pe2e -pl e2e-tests test
+          -Dbrowser=${{ matrix.browser }} -Dheadless=true -Dthreads=3
+          ${{ github.event.inputs.tags && format('-Dcucumber.filter.tags="{0}"', github.event.inputs.tags) || '' }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: allure-results-ui-${{ matrix.browser }}
+          path: e2e-tests/target/allure-results/
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: screenshots-${{ matrix.browser }}
+          path: e2e-tests/target/screenshots/
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: cucumber-report-${{ matrix.browser }}
+          path: |
+            e2e-tests/target/cucumber-report.html
+            app.log
+          if-no-files-found: ignore
+
+  perf:
+    name: k6 smoke test
+    needs: app
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: actions/download-artifact@v4
+        with:
+          name: banklite-jar
+      - name: Start BankLite
+        run: |
+          nohup java -jar banklite.jar > app.log 2>&1 &
+          for i in $(seq 1 60); do
+            curl -sf http://localhost:8080/actuator/health | grep -q UP && exit 0
+            sleep 2
+          done
+          cat app.log; exit 1
+      - name: Run k6 (fails the job if a threshold is crossed)
+        run: docker run --rm -i --network host grafana/k6 run --summary-export=k6-summary.json - < perf/k6/smoke.js
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: k6-summary
+          path: k6-summary.json
+          if-no-files-found: ignore
+
+  report:
+    name: Combined Allure report
+    needs: [api, ui]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: allure-results-*
+          path: downloaded
+      # Chrome and Firefox run the same scenarios; give each result a browser parameter and a
+      # distinct historyId so Allure shows them side by side instead of as "retries".
+      - name: Merge results
+        run: |
+          mkdir -p allure-results
+          python3 - <<'PY'
+          import json, pathlib, shutil
+          out = pathlib.Path("allure-results")
+          for d in pathlib.Path("downloaded").iterdir():
+              prefix = "allure-results-ui-"
+              browser = d.name[len(prefix):] if d.name.startswith(prefix) else None
+              for f in d.iterdir():   # file names are UUIDs, so they never collide
+                  if browser and f.name.endswith("-result.json"):
+                      r = json.loads(f.read_text())
+                      r["historyId"] = f'{r.get("historyId") or r["uuid"]}-{browser}'
+                      r.setdefault("parameters", []).append({"name": "browser", "value": browser})
+                      (out / f.name).write_text(json.dumps(r))
+                  else:
+                      shutil.copy(f, out / f.name)
+          PY
+          ls allure-results | wc -l
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: Generate report
+        run: npx -y allure-commandline@2 generate allure-results -o allure-report --clean
+      - uses: actions/upload-artifact@v4
+        with:
+          name: allure-report
+          path: allure-report/
