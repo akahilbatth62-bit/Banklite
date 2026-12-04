@@ -1,0 +1,7 @@
+# Real PostgreSQL (docker-compose, Render). DATABASE_URL in "postgres://user:pass@host:5432/db"
+# form is also accepted (see DatabaseUrlEnvironmentPostProcessor).
+spring:
+  datasource:
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/banklite}
+    username: ${SPRING_DATASOURCE_USERNAME:banklite}
+    password: ${SPRING_DATASOURCE_PASSWORD:banklite}
