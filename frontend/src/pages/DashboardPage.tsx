@@ -29,7 +29,7 @@ export function DashboardPage() {
         <ul className="account-grid">
           {accounts.map((a) => (
             <li key={a.id} className="account-card" data-testid={`account-card-${a.type.toLowerCase()}`}>
-              <Link to={`/accounts/${a.id}`} className="account-card__link" aria-label={`${a.displayName}, balance ${formatMoney(a.balance)}`}>
+              <Link to={`/accounts/${a.id}`} className="account-card__link">
                 <span className="account-card__type">{a.displayName}</span>
                 <span className="account-card__number">{a.accountNumber}</span>
                 <span className="account-card__balance" data-testid={`balance-${a.type.toLowerCase()}`}>{formatMoney(a.balance)}</span>

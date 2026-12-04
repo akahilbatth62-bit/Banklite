@@ -12,7 +12,7 @@ export function Layout() {
       <a href="#main" className="skip-link">Skip to main content</a>
       <header className="topbar">
         <div className="topbar__inner">
-          <NavLink to={user?.role === 'ADMIN' ? '/admin' : '/'} className="brand" aria-label="BankLite home">
+          <NavLink to={user?.role === 'ADMIN' ? '/admin' : '/'} className="brand">
             <span className="brand__mark" aria-hidden="true">B</span> BankLite
           </NavLink>
           {user && (
