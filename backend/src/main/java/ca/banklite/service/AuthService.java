@@ -18,7 +18,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
-import java.time.Duration;
 import java.time.Instant;
 import java.util.Locale;
 
@@ -31,6 +30,7 @@ public class AuthService {
     private final JwtService jwtService;
     private final RevokedTokenRepository revokedTokens;
     private final AuditService auditService;
+    private final LoginAttemptService loginAttempts;
     private final BankliteProperties properties;
     private final Clock clock;
     /** Hash of a random string, compared against when the email doesn't exist (see login()). */
@@ -38,13 +38,14 @@ public class AuthService {
 
     public AuthService(UserRepository userRepository, AccountService accountService, PasswordEncoder passwordEncoder,
                        JwtService jwtService, RevokedTokenRepository revokedTokens, AuditService auditService,
-                       BankliteProperties properties, Clock clock) {
+                       LoginAttemptService loginAttempts, BankliteProperties properties, Clock clock) {
         this.userRepository = userRepository;
         this.accountService = accountService;
         this.passwordEncoder = passwordEncoder;
         this.jwtService = jwtService;
         this.revokedTokens = revokedTokens;
         this.auditService = auditService;
+        this.loginAttempts = loginAttempts;
         this.properties = properties;
         this.clock = clock;
         this.dummyHash = passwordEncoder.encode("not-a-real-password-" + System.nanoTime());
@@ -68,7 +69,8 @@ public class AuthService {
     /**
      * Deliberately NOT @Transactional as a whole: a failed login must still SAVE the incremented
      * failure counter before we throw. If this method ran in one transaction, throwing the
-     * exception would roll the counter back and the lockout would never trigger.
+     * exception would roll the counter back and the lockout would never trigger. The counter
+     * itself is updated under a row lock by {@link LoginAttemptService} (see BUG-004).
      */
     public LoginResponse login(LoginRequest request) {
         String email = normalizeEmail(request.email());
@@ -87,22 +89,21 @@ public class AuthService {
             throw new AccountLockedException();
         }
         if (!passwordEncoder.matches(request.password(), user.getPasswordHash())) {
-            var security = properties.security();
-            boolean nowLocked = user.registerFailedLogin(security.maxFailedLogins(),
-                    now.plus(Duration.ofMinutes(security.lockoutMinutes())));
-            userRepository.save(user);
+            var outcome = loginAttempts.recordFailure(user.getId(), now);
             auditService.recordIndependently(email, AuditAction.LOGIN_FAILED, "Wrong password");
-            if (nowLocked) {
-                auditService.recordIndependently(email, AuditAction.ACCOUNT_LOCKED,
-                        "Locked after " + security.maxFailedLogins() + " failed attempts");
-                throw new AccountLockedException();
+            switch (outcome) {
+                case COUNTED -> throw new InvalidCredentialsException();
+                case LOCKED_NOW -> {
+                    auditService.recordIndependently(email, AuditAction.ACCOUNT_LOCKED,
+                            "Locked after " + properties.security().maxFailedLogins() + " failed attempts");
+                    throw new AccountLockedException();
+                }
+                default -> throw new AccountLockedException();
             }
-            throw new InvalidCredentialsException();
         }
 
-        if (user.getFailedLoginAttempts() > 0 || user.getLockedUntil() != null) {
-            user.resetFailedLogins();
-            userRepository.save(user);
+        if (!loginAttempts.recordSuccess(user.getId(), now)) {
+            throw new AccountLockedException();
         }
         JwtService.IssuedToken token = jwtService.issue(user);
         auditService.recordIndependently(email, AuditAction.LOGIN_SUCCESS, null);

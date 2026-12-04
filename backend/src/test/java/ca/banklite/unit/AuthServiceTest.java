@@ -44,8 +44,9 @@ class AuthServiceTest {
 
     private AuthService serviceAt(Clock clock) {
         JwtService jwt = new JwtService(TestData.properties(), clock);
+        var attempts = new ca.banklite.service.LoginAttemptService(userRepository, TestData.properties());
         return new AuthService(userRepository, accountService, passwordEncoder, jwt, revokedTokens, auditService,
-                TestData.properties(), clock);
+                attempts, TestData.properties(), clock);
     }
 
     @BeforeEach
@@ -54,6 +55,7 @@ class AuthServiceTest {
         // AuthService hashes a dummy password in its constructor (used for timing-safe unknown-email checks)
         lenient().when(passwordEncoder.encode(anyString())).thenReturn("$2a$10$dummy");
         lenient().when(userRepository.findByEmailIgnoreCase("ana@test.ca")).thenReturn(Optional.of(ana));
+        lenient().when(userRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(ana));
         lenient().when(passwordEncoder.matches("Right1!pw", ana.getPasswordHash())).thenReturn(true);
         lenient().when(passwordEncoder.matches("Wrong1!pw", ana.getPasswordHash())).thenReturn(false);
     }
@@ -73,7 +75,7 @@ class AuthServiceTest {
         assertThatThrownBy(() -> service.login(new LoginRequest("ana@test.ca", "Wrong1!pw")))
                 .isInstanceOf(InvalidCredentialsException.class);
         assertThat(ana.getFailedLoginAttempts()).isEqualTo(1);
-        verify(userRepository).save(ana); // must be saved even though we throw (see BUG-001)
+        verify(userRepository).findByIdForUpdate(1L); // counted under a row lock (see BUG-004)
         verify(auditService).recordIndependently("ana@test.ca", AuditAction.LOGIN_FAILED, "Wrong password");
     }
 
@@ -88,7 +90,33 @@ class AuthServiceTest {
                 .isInstanceOf(AccountLockedException.class);
 
         assertThat(ana.getLockedUntil()).isEqualTo(TestData.NOW.plus(Duration.ofMinutes(15)));
-        verify(auditService).recordIndependently(eq("ana@test.ca"), eq(AuditAction.ACCOUNT_LOCKED), anyString());
+        verify(auditService, times(1)).recordIndependently(eq("ana@test.ca"), eq(AuditAction.ACCOUNT_LOCKED), anyString());
+    }
+
+    @Test
+    void attemptsWhileLockedAreNotCountedAndNotReAudited() {
+        AuthService service = serviceAt(TestData.fixedClock());
+        ana.registerFailedLogin(1, TestData.NOW.plus(Duration.ofMinutes(15)));
+        // the pre-check sees "not locked" (stale read), but the locked re-read inside LoginAttemptService does
+        User staleCopy = TestData.customer(1, "Ana");
+        when(userRepository.findByEmailIgnoreCase("ana@test.ca")).thenReturn(Optional.of(staleCopy));
+        when(passwordEncoder.matches("Wrong1!pw", staleCopy.getPasswordHash())).thenReturn(false);
+
+        assertThatThrownBy(() -> service.login(new LoginRequest("ana@test.ca", "Wrong1!pw")))
+                .isInstanceOf(AccountLockedException.class);
+        assertThat(ana.getFailedLoginAttempts()).isZero();
+        verify(auditService, never()).recordIndependently(eq("ana@test.ca"), eq(AuditAction.ACCOUNT_LOCKED), anyString());
+    }
+
+    @Test
+    void correctPasswordIsRefusedIfAParallelAttemptJustLockedTheUser() {
+        User staleCopy = TestData.customer(1, "Ana");
+        when(userRepository.findByEmailIgnoreCase("ana@test.ca")).thenReturn(Optional.of(staleCopy));
+        when(passwordEncoder.matches("Right1!pw", staleCopy.getPasswordHash())).thenReturn(true);
+        ana.registerFailedLogin(1, TestData.NOW.plus(Duration.ofMinutes(15)));
+
+        assertThatThrownBy(() -> serviceAt(TestData.fixedClock()).login(new LoginRequest("ana@test.ca", "Right1!pw")))
+                .isInstanceOf(AccountLockedException.class);
     }
 
     @Test
