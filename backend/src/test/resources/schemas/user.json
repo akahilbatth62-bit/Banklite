@@ -1,0 +1,13 @@
+{
+  "$schema": "http://json-schema.org/draft-04/schema#",
+  "type": "object",
+  "required": ["id", "email", "firstName", "lastName", "role"],
+  "additionalProperties": false,
+  "properties": {
+    "id": {"type": "integer"},
+    "email": {"type": "string", "format": "email"},
+    "firstName": {"type": "string"},
+    "lastName": {"type": "string"},
+    "role": {"enum": ["CUSTOMER", "ADMIN"]}
+  }
+}

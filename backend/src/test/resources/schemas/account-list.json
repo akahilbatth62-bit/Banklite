@@ -1,0 +1,17 @@
+{
+  "$schema": "http://json-schema.org/draft-04/schema#",
+  "type": "array",
+  "items": {
+    "type": "object",
+    "required": ["id", "accountNumber", "type", "displayName", "balance", "status", "createdAt"],
+    "properties": {
+      "id": {"type": "integer"},
+      "accountNumber": {"type": "string", "pattern": "^\\d{5}-\\d{7}$"},
+      "type": {"enum": ["CHEQUING", "SAVINGS"]},
+      "displayName": {"type": "string"},
+      "balance": {"type": "number", "minimum": 0},
+      "status": {"enum": ["ACTIVE", "FROZEN"]},
+      "createdAt": {"type": "string"}
+    }
+  }
+}

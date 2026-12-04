@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Aggregator POM: lets you build the backend and the E2E test module with one command
+  (`mvn -B verify`) while each module keeps its own dependencies.
+  The frontend is built separately with npm (see README).
+-->
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+  <groupId>ca.banklite</groupId>
+  <artifactId>banklite-parent</artifactId>
+  <version>1.0.0</version>
+  <packaging>pom</packaging>
+  <name>BankLite</name>
+
+  <modules>
+    <module>backend</module>
+  </modules>
+
+  <profiles>
+    <!-- The UI suite needs a running app, so it only joins the build on request:
+         mvn -Pe2e -pl e2e-tests test -Dbase.url=http://localhost:8080 -->
+    <profile>
+      <id>e2e</id>
+      <modules>
+        <module>e2e-tests</module>
+      </modules>
+    </profile>
+  </profiles>
+</project>

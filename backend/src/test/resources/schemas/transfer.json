@@ -1,0 +1,15 @@
+{
+  "$schema": "http://json-schema.org/draft-04/schema#",
+  "type": "object",
+  "required": ["referenceId", "status", "fromAccountId", "toAccount", "amount", "fromBalanceAfter", "external", "createdAt"],
+  "properties": {
+    "referenceId": {"type": "string", "pattern": "^[0-9a-f-]{36}$"},
+    "status": {"enum": ["COMPLETED"]},
+    "fromAccountId": {"type": "integer"},
+    "toAccount": {"type": "string", "pattern": "^\\*{4}\\d{4}$"},
+    "recipientName": {"type": "string"},
+    "amount": {"type": "number", "minimum": 0.01},
+    "fromBalanceAfter": {"type": "number", "minimum": 0},
+    "external": {"type": "boolean"}
+  }
+}

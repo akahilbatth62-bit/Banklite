@@ -1,0 +1,24 @@
+# Render Blueprint: New > Blueprint > pick this repo. Free web service, Docker runtime.
+# Default: in-memory H2 + demo data re-seeded on every start (perfect for a portfolio demo).
+# For a persistent database, uncomment the "databases" block and the DATABASE_URL/profile lines.
+services:
+  - type: web
+    name: banklite
+    runtime: docker
+    plan: free
+    healthCheckPath: /actuator/health
+    envVars:
+      - key: JWT_SECRET
+        generateValue: true          # Render generates a strong random secret
+      - key: SEED_DEMO_DATA
+        value: "true"
+      # - key: SPRING_PROFILES_ACTIVE
+      #   value: postgres
+      # - key: DATABASE_URL          # postgres://... is converted to JDBC automatically
+      #   fromDatabase:
+      #     name: banklite-db
+      #     property: connectionString
+
+# databases:
+#   - name: banklite-db
+#     plan: free

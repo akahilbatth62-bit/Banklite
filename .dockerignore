@@ -1,0 +1,10 @@
+**/node_modules
+**/target
+frontend/dist
+backend/src/main/resources/static
+.git
+.github
+e2e-tests
+perf
+docs
+*.md
