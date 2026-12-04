@@ -102,6 +102,11 @@ public class TransactionQueryService {
         return spec;
     }
 
+    /** Visible for unit tests: validates the filter and builds the specification. */
+    public Specification<Transaction> buildSpecForTest(TransactionFilter filter) {
+        return buildSpec(0L, filter);
+    }
+
     private static void validate(TransactionFilter f) {
         if (f.from() != null && f.to() != null && f.from().isAfter(f.to())) {
             throw new BadRequestException("'from' date must be on or before 'to' date");
