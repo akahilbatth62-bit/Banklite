@@ -49,7 +49,7 @@ class IdempotencyServiceTest {
 
     /** Stores a record exactly like the real code would, by capturing what remember() saves. */
     private IdempotencyRecord storedRecordFor(Req request, Res response) {
-        service.remember(1L, "key-12345", request, response);
+        service.remember(1L, "key-12345", "transfer", request, response);
         ArgumentCaptor<IdempotencyRecord> captor = ArgumentCaptor.forClass(IdempotencyRecord.class);
         verify(repository).saveAndFlush(captor.capture());
         return captor.getValue();
@@ -57,15 +57,15 @@ class IdempotencyServiceTest {
 
     @Test
     void withoutAKeyTheActionAlwaysRuns() {
-        service.execute(1L, null, new Req(1, "5"), Res.class, this::action);
-        service.execute(1L, null, new Req(1, "5"), Res.class, this::action);
+        service.execute(1L, null, "transfer", new Req(1, "5"), Res.class, this::action);
+        service.execute(1L, null, "transfer", new Req(1, "5"), Res.class, this::action);
         assertThat(executions).hasValue(2);
         verifyNoInteractions(repository);
     }
 
     @Test
     void firstRequestRunsTheAction() {
-        var result = service.execute(1L, "key-12345", new Req(1, "5"), Res.class, this::action);
+        var result = service.execute(1L, "key-12345", "transfer", new Req(1, "5"), Res.class, this::action);
         assertThat(result.replayed()).isFalse();
         assertThat(result.body().reference()).isEqualTo("ref-1");
     }
@@ -75,7 +75,7 @@ class IdempotencyServiceTest {
         IdempotencyRecord stored = storedRecordFor(new Req(1, "5"), new Res("ref-original"));
         when(repository.findByUserIdAndIdempotencyKey(1L, "key-12345")).thenReturn(Optional.of(stored));
 
-        var result = service.execute(1L, "key-12345", new Req(1, "5"), Res.class, this::action);
+        var result = service.execute(1L, "key-12345", "transfer", new Req(1, "5"), Res.class, this::action);
 
         assertThat(result.replayed()).isTrue();
         assertThat(result.body().reference()).isEqualTo("ref-original");
@@ -87,7 +87,7 @@ class IdempotencyServiceTest {
         IdempotencyRecord stored = storedRecordFor(new Req(1, "5"), new Res("ref-original"));
         when(repository.findByUserIdAndIdempotencyKey(1L, "key-12345")).thenReturn(Optional.of(stored));
 
-        assertThatThrownBy(() -> service.execute(1L, "key-12345", new Req(1, "500"), Res.class, this::action))
+        assertThatThrownBy(() -> service.execute(1L, "key-12345", "transfer", new Req(1, "500"), Res.class, this::action))
                 .isInstanceOf(IdempotencyConflictException.class);
         assertThat(executions).hasValue(0);
     }
@@ -99,7 +99,7 @@ class IdempotencyServiceTest {
                 .thenReturn(Optional.empty())       // nothing stored when we first look
                 .thenReturn(Optional.of(winner));   // ...but the other request committed meanwhile
 
-        var result = service.execute(1L, "key-12345", new Req(1, "5"), Res.class, () -> {
+        var result = service.execute(1L, "key-12345", "transfer", new Req(1, "5"), Res.class, () -> {
             throw new DataIntegrityViolationException("duplicate key uk_idem_user_key");
         });
 
@@ -108,24 +108,34 @@ class IdempotencyServiceTest {
     }
 
     @Test
+    void sameKeyAndBodyForADifferentOperationIsRejected() { // BUG-003 regression
+        IdempotencyRecord storedDeposit = storedRecordFor(new Req(1, "5"), new Res("ref-deposit")); // stored as "transfer"
+        when(repository.findByUserIdAndIdempotencyKey(1L, "key-12345")).thenReturn(Optional.of(storedDeposit));
+
+        assertThatThrownBy(() -> service.execute(1L, "key-12345", "withdraw", new Req(1, "5"), Res.class, this::action))
+                .isInstanceOf(IdempotencyConflictException.class);
+        assertThat(executions).hasValue(0);
+    }
+
+    @Test
     void integrityErrorUnrelatedToIdempotencyIsRethrown() {
         when(repository.findByUserIdAndIdempotencyKey(1L, "key-12345")).thenReturn(Optional.empty());
-        assertThatThrownBy(() -> service.execute(1L, "key-12345", new Req(1, "5"), Res.class, () -> {
+        assertThatThrownBy(() -> service.execute(1L, "key-12345", "transfer", new Req(1, "5"), Res.class, () -> {
             throw new DataIntegrityViolationException("something else");
         })).isInstanceOf(DataIntegrityViolationException.class);
     }
 
     @Test
     void malformedKeysAreRejected() {
-        assertThatThrownBy(() -> service.execute(1L, "short", new Req(1, "5"), Res.class, this::action))
+        assertThatThrownBy(() -> service.execute(1L, "short", "transfer", new Req(1, "5"), Res.class, this::action))
                 .isInstanceOf(BadRequestException.class);
-        assertThatThrownBy(() -> service.execute(1L, "has spaces in it", new Req(1, "5"), Res.class, this::action))
+        assertThatThrownBy(() -> service.execute(1L, "has spaces in it", "transfer", new Req(1, "5"), Res.class, this::action))
                 .isInstanceOf(BadRequestException.class);
     }
 
     @Test
     void rememberWithoutKeyStoresNothing() {
-        service.remember(1L, null, new Req(1, "5"), new Res("x"));
+        service.remember(1L, null, "transfer", new Req(1, "5"), new Res("x"));
         verify(repository, never()).saveAndFlush(any());
     }
 }

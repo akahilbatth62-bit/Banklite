@@ -148,6 +148,21 @@ class MoneyMovementApiTest extends ApiTestBase {
     }
 
     @Test
+    @Severity(SeverityLevel.CRITICAL)
+    @DisplayName("TC-TRF-09 A key used for a deposit cannot be replayed as a withdrawal (BUG-003 regression)")
+    void keyIsScopedToTheOperation() {
+        Customer c = newCustomerWithBalance("100.00");
+        String key = newKey();
+        var body = Map.of("accountId", c.chequingId(), "amount", 40);
+        as(c.token()).header("Idempotency-Key", key).body(body).post("/api/transactions/deposit")
+                .then().statusCode(201).body("type", equalTo("DEPOSIT"));
+        // identical JSON body, same key, DIFFERENT operation: must not be treated as a retry
+        as(c.token()).header("Idempotency-Key", key).body(body).post("/api/transactions/withdraw")
+                .then().statusCode(422).body("code", equalTo("IDEMPOTENCY_KEY_REUSED"));
+        assertThat(balanceOf(c, c.chequingId())).isEqualByComparingTo("140.00");
+    }
+
+    @Test
     @DisplayName("TC-TRF-05 Missing or malformed Idempotency-Key returns 400")
     void idempotencyKeyRequired() {
         Customer c = newCustomerWithBalance("100.00");

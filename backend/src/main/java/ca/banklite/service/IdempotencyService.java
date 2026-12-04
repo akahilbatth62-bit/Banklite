@@ -47,12 +47,13 @@ public class IdempotencyService {
      * {@link #remember} inside its own DB transaction so the money movement and the key are
      * committed together (all or nothing).
      */
-    public <T> Result<T> execute(Long userId, String key, Object request, Class<T> responseType, Supplier<T> action) {
+    public <T> Result<T> execute(Long userId, String key, String operation, Object request, Class<T> responseType,
+                                 Supplier<T> action) {
         if (key == null) {
             return new Result<>(action.get(), false);
         }
         validateKey(key);
-        String hash = hash(request);
+        String hash = hash(operation, request);
         Optional<T> replay = findReplay(userId, key, hash, responseType);
         if (replay.isPresent()) {
             return new Result<>(replay.get(), true);
@@ -70,13 +71,13 @@ public class IdempotencyService {
 
     /** Must run inside the caller's transaction (MANDATORY fails fast if someone forgets). */
     @Transactional(propagation = Propagation.MANDATORY)
-    public void remember(Long userId, String key, Object request, Object response) {
+    public void remember(Long userId, String key, String operation, Object request, Object response) {
         if (key == null) {
             return;
         }
         // saveAndFlush sends the INSERT now, so a duplicate key fails inside this transaction
         // and rolls back the money movement with it.
-        repository.saveAndFlush(new IdempotencyRecord(userId, key, hash(request), toJson(response), clock.instant()));
+        repository.saveAndFlush(new IdempotencyRecord(userId, key, hash(operation, request), toJson(response), clock.instant()));
     }
 
     private <T> Optional<T> findReplay(Long userId, String key, String hash, Class<T> type) {
@@ -94,10 +95,15 @@ public class IdempotencyService {
         }
     }
 
-    String hash(Object request) {
+    /**
+     * Fingerprint of WHAT was asked: the operation name plus the request body. (BUG-003: the
+     * operation used to be missing, so a deposit and a withdrawal with identical bodies looked like
+     * the same request and the withdrawal was "replayed" as the earlier deposit.)
+     */
+    String hash(String operation, Object request) {
         try {
             byte[] digest = MessageDigest.getInstance("SHA-256")
-                    .digest(toJson(request).getBytes(StandardCharsets.UTF_8));
+                    .digest((operation + ":" + toJson(request)).getBytes(StandardCharsets.UTF_8));
             return HexFormat.of().formatHex(digest);
         } catch (NoSuchAlgorithmException e) {
             throw new IllegalStateException(e);

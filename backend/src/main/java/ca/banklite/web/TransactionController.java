@@ -36,7 +36,7 @@ public class TransactionController {
     public ResponseEntity<TransactionResponse> deposit(@AuthenticationPrincipal AuthenticatedUser me,
                                                        @RequestHeader(value = IDEMPOTENCY_HEADER, required = false) String key,
                                                        @Valid @RequestBody CashRequest request) {
-        return respond(idempotencyService.execute(me.id(), key, request, TransactionResponse.class,
+        return respond(idempotencyService.execute(me.id(), key, TransactionService.OP_DEPOSIT, request, TransactionResponse.class,
                 () -> transactionService.deposit(me.id(), request, key)));
     }
 
@@ -45,7 +45,7 @@ public class TransactionController {
     public ResponseEntity<TransactionResponse> withdraw(@AuthenticationPrincipal AuthenticatedUser me,
                                                         @RequestHeader(value = IDEMPOTENCY_HEADER, required = false) String key,
                                                         @Valid @RequestBody CashRequest request) {
-        return respond(idempotencyService.execute(me.id(), key, request, TransactionResponse.class,
+        return respond(idempotencyService.execute(me.id(), key, TransactionService.OP_WITHDRAW, request, TransactionResponse.class,
                 () -> transactionService.withdraw(me.id(), request, key)));
     }
 
@@ -54,7 +54,7 @@ public class TransactionController {
     public ResponseEntity<TransferResponse> transfer(@AuthenticationPrincipal AuthenticatedUser me,
                                                      @RequestHeader(IDEMPOTENCY_HEADER) String key,
                                                      @Valid @RequestBody TransferRequest request) {
-        return respond(idempotencyService.execute(me.id(), key, request, TransferResponse.class,
+        return respond(idempotencyService.execute(me.id(), key, TransactionService.OP_TRANSFER, request, TransferResponse.class,
                 () -> transactionService.transfer(me.id(), request, key)));
     }
 

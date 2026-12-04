@@ -50,6 +50,10 @@ public class TransactionService {
         this.clock = clock;
     }
 
+    public static final String OP_DEPOSIT = "deposit";
+    public static final String OP_WITHDRAW = "withdraw";
+    public static final String OP_TRANSFER = "transfer";
+
     @Transactional
     public TransactionResponse deposit(Long userId, CashRequest request, String idempotencyKey) {
         BigDecimal amount = validatedAmount(request.amount());
@@ -61,7 +65,7 @@ public class TransactionService {
         auditService.record(account.getOwner().getEmail(), AuditAction.DEPOSIT,
                 Money.format(amount) + " to " + account.getMaskedNumber());
         TransactionResponse response = TransactionResponse.from(tx);
-        idempotencyService.remember(userId, idempotencyKey, request, response);
+        idempotencyService.remember(userId, idempotencyKey, OP_DEPOSIT, request, response);
         return response;
     }
 
@@ -76,7 +80,7 @@ public class TransactionService {
         auditService.record(account.getOwner().getEmail(), AuditAction.WITHDRAWAL,
                 Money.format(amount) + " from " + account.getMaskedNumber());
         TransactionResponse response = TransactionResponse.from(tx);
-        idempotencyService.remember(userId, idempotencyKey, request, response);
+        idempotencyService.remember(userId, idempotencyKey, OP_WITHDRAW, request, response);
         return response;
     }
 
@@ -125,7 +129,7 @@ public class TransactionService {
 
         TransferResponse response = new TransferResponse(reference, "COMPLETED", from.getId(), to.getMaskedNumber(),
                 external ? recipient.getFullName() : null, amount, from.getBalance(), external, now);
-        idempotencyService.remember(userId, idempotencyKey, request, response);
+        idempotencyService.remember(userId, idempotencyKey, OP_TRANSFER, request, response);
         return response;
     }
 

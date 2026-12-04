@@ -110,7 +110,7 @@ class TransferConcurrencyIT extends PostgresIntegrationTestBase {
         String key = "double-click-" + c.user().getId();
 
         List<Future<IdempotencyService.Result<TransferResponse>>> results = runConcurrently(10, () ->
-                idempotencyService.execute(c.user().getId(), key, request, TransferResponse.class,
+                idempotencyService.execute(c.user().getId(), key, TransactionService.OP_TRANSFER, request, TransferResponse.class,
                         () -> transactionService.transfer(c.user().getId(), request, key)));
 
         Set<String> references = results.stream().map(f -> {

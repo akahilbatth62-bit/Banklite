@@ -96,7 +96,7 @@ class TransactionServiceTest {
             assertThat(response.type()).isEqualTo(TransactionType.DEPOSIT);
             assertThat(response.balanceAfter()).isEqualByComparingTo("1250.25");
             assertThat(response.description()).isEqualTo("Deposit");
-            verify(idempotencyService).remember(eq(1L), eq("key-12345"), any(), eq(response));
+            verify(idempotencyService).remember(eq(1L), eq("key-12345"), eq("deposit"), any(), eq(response));
         }
 
         @Test
@@ -168,7 +168,7 @@ class TransactionServiceTest {
             assertThat(lines).extracting(Transaction::getType)
                     .containsExactly(TransactionType.TRANSFER_OUT, TransactionType.TRANSFER_IN);
             assertThat(lines.get(0).getReferenceId()).isEqualTo(lines.get(1).getReferenceId());
-            verify(idempotencyService).remember(1L, "key-12345", ownTransfer("200.00"), response);
+            verify(idempotencyService).remember(1L, "key-12345", "transfer", ownTransfer("200.00"), response);
         }
 
         @Test
@@ -292,7 +292,7 @@ class TransactionServiceTest {
                     .isInstanceOf(AccountFrozenException.class);
             // In production @Transactional rolls the debit back; here we just check nothing was recorded.
             verify(transactionRepository, never()).save(any());
-            verify(idempotencyService, never()).remember(any(), any(), any(), any());
+            verify(idempotencyService, never()).remember(any(), any(), any(), any(), any());
         }
 
         @Test
