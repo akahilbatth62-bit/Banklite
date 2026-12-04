@@ -1,0 +1,11 @@
+{
+  "$schema": "http://json-schema.org/draft-04/schema#",
+  "type": "object",
+  "required": ["token", "tokenType", "expiresAt", "user"],
+  "properties": {
+    "token": {"type": "string", "pattern": "^[\\w-]+\\.[\\w-]+\\.[\\w-]+$"},
+    "tokenType": {"enum": ["Bearer"]},
+    "expiresAt": {"type": "string"},
+    "user": {"type": "object", "required": ["id", "email", "role"], "not": {"required": ["passwordHash"]}}
+  }
+}

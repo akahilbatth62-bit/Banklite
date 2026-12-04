@@ -1,0 +1,18 @@
+{
+  "$schema": "http://json-schema.org/draft-04/schema#",
+  "title": "RFC 7807 problem detail with BankLite error code",
+  "type": "object",
+  "required": ["status", "title", "detail", "code"],
+  "properties": {
+    "type": {"type": "string"},
+    "title": {"type": "string"},
+    "status": {"type": "integer", "minimum": 400, "maximum": 599},
+    "detail": {"type": "string", "minLength": 1},
+    "instance": {"type": "string"},
+    "code": {"type": "string", "pattern": "^[A-Z_0-9]+$"},
+    "errors": {
+      "type": "array",
+      "items": {"type": "object", "required": ["field", "message"]}
+    }
+  }
+}
