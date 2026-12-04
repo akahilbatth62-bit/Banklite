@@ -131,6 +131,9 @@ public class DemoDataSeeder implements ApplicationRunner {
                 if (day.getDayOfMonth() == 22) {
                     all.addAll(payBill(l, l.payees.get(2), money(70, 70, random), at(day, 11, zone, random)));
                 }
+                if (day.getDayOfMonth() == 25) { // monthly credit-card statement - the biggest regular expense
+                    all.addAll(payBill(l, l.payees.get(3), money(p.salary() / 3, p.salary() / 4, random), at(day, 9, zone, random)));
+                }
                 if (day.getDayOfWeek() == DayOfWeek.SATURDAY) {
                     all.addAll(l.debitIfFunds(TransactionType.WITHDRAWAL, money(80, 120, random),
                             "Debit purchase - " + pick(GROCERS, random), "Point of sale", at(day, 12, zone, random)));
@@ -181,7 +184,8 @@ public class DemoDataSeeder implements ApplicationRunner {
         return List.of(
                 payeeRepository.save(new Payee(user, "Hydro One", "Utilities", digits(r, 10), now)),
                 payeeRepository.save(new Payee(user, "Rogers", "Telecom", digits(r, 12), now)),
-                payeeRepository.save(new Payee(user, "Enbridge Gas", "Utilities", digits(r, 11), now)));
+                payeeRepository.save(new Payee(user, "Enbridge Gas", "Utilities", digits(r, 11), now)),
+                payeeRepository.save(new Payee(user, "BankLite Visa", "Credit Card", "4520" + digits(r, 12), now)));
     }
 
     private List<Transaction> payBill(Ledger l, Payee payee, BigDecimal amount, Instant when) {
