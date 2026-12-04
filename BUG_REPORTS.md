@@ -116,7 +116,7 @@ Idempotency-Key: abc-123
 **Root cause:** the request fingerprint was `SHA-256(JSON body)`. A deposit and a withdrawal can have byte-identical bodies, so they looked like a retry of the same request.
 
 **Fix:**
-- The fingerprint is now `SHA-256(operation + ":" + JSON body)`, with operation names `DEPOSIT`, `WITHDRAW` and `TRANSFER`.
+- The fingerprint is now `SHA-256(operation + ":" + JSON body)`, with operation names `deposit`, `withdraw` and `transfer`.
 - Reusing a key across operations returns 422.
 
 **Lesson:** an idempotency key must identify *the operation and its parameters*, not just a payload.
