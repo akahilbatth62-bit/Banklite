@@ -34,6 +34,8 @@ class PersistenceIT extends PostgresIntegrationTestBase {
     @Autowired TransactionQueryService queryService;
     @Autowired IntegrationFixtures fixtures;
     @Autowired ca.banklite.service.TransactionService transactionService;
+    @Autowired ca.banklite.repository.RevokedTokenRepository revokedTokens;
+    @Autowired ca.banklite.security.RevokedTokenCleanup cleanup;
 
     @Test
     @DisplayName("TC-INT-05 Flyway migrations apply cleanly on PostgreSQL and Hibernate validates the schema")
@@ -99,6 +101,16 @@ class PersistenceIT extends PostgresIntegrationTestBase {
                         recipient.user().getEmail(), new BigDecimal("25.00"), null), null);
         assertThat(response.external()).isTrue();
         assertThat(transactionService.remainingDailyLimit(sender.user().getId())).isEqualByComparingTo("2975.00");
+    }
+
+    @Test
+    @DisplayName("TC-INT-13 Expired revoked tokens are purged, unexpired ones are kept")
+    void revokedTokenCleanup() {
+        revokedTokens.save(new ca.banklite.domain.RevokedToken("expired-" + UUID.randomUUID().toString().substring(0, 20), Instant.now().minusSeconds(60)));
+        String keep = "valid-" + UUID.randomUUID().toString().substring(0, 20);
+        revokedTokens.save(new ca.banklite.domain.RevokedToken(keep, Instant.now().plusSeconds(3600)));
+        assertThat(cleanup.purgeExpired()).isGreaterThanOrEqualTo(1);
+        assertThat(revokedTokens.existsById(keep)).isTrue();
     }
 
     @Test
