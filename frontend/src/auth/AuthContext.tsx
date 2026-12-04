@@ -5,6 +5,8 @@ import type { User } from '../api/types';
 interface AuthState {
   user: User | null;
   loading: boolean;
+  /** True right after the user clicked "Sign out" (drives the confirmation on the login page). */
+  justSignedOut: boolean;
   login: (email: string, password: string) => Promise<User>;
   logout: () => Promise<void>;
 }
@@ -15,6 +17,7 @@ const AuthContext = createContext<AuthState | undefined>(undefined);
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState<boolean>(() => tokenStore.get() !== null);
+  const [justSignedOut, setJustSignedOut] = useState(false);
 
   const clear = useCallback(() => {
     tokenStore.clear();
@@ -32,6 +35,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const login = useCallback(async (email: string, password: string) => {
     const response = await api.login(email, password);
     tokenStore.set(response.token);
+    setJustSignedOut(false);
     setUser(response.user);
     return response.user;
   }, []);
@@ -40,11 +44,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     try {
       await api.logout();
     } finally {
+      // Set the flag in the same render as clearing the user. (BUG-002: previously the page
+      // navigated with router state AFTER logout, but the route guard had already redirected.)
+      setJustSignedOut(true);
       clear();
     }
   }, [clear]);
 
-  const value = useMemo(() => ({ user, loading, login, logout }), [user, loading, login, logout]);
+  const value = useMemo(() => ({ user, loading, justSignedOut, login, logout }), [user, loading, justSignedOut, login, logout]);
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 

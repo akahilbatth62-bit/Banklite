@@ -9,10 +9,14 @@ import { Spinner } from '../components/Spinner';
  * (every API call is checked). Never trust the client for security.
  */
 export function RequireAuth({ children, role }: { children: ReactNode; role?: Role }) {
-  const { user, loading } = useAuth();
+  const { user, loading, justSignedOut } = useAuth();
   const location = useLocation();
   if (loading) return <Spinner label="Loading your session" />;
-  if (!user) return <Navigate to="/login" replace state={{ from: location.pathname }} />;
+  if (!user) {
+    // After an explicit sign-out, don't remember the page: the next person to sign in on this
+    // browser must not be sent to the previous user's last screen.
+    return <Navigate to="/login" replace state={justSignedOut ? undefined : { from: location.pathname }} />;
+  }
   if (role && user.role !== role) return <Navigate to={user.role === 'ADMIN' ? '/admin' : '/'} replace />;
   return <>{children}</>;
 }

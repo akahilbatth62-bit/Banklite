@@ -6,10 +6,10 @@ import { Alert } from '../components/Alert';
 import { TextField } from '../components/Field';
 
 export function LoginPage() {
-  const { login } = useAuth();
+  const { login, justSignedOut } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
-  const state = (location.state ?? {}) as { from?: string; loggedOut?: boolean; registered?: string };
+  const state = (location.state ?? {}) as { from?: string; registered?: string };
   const [email, setEmail] = useState(state.registered ?? '');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -35,7 +35,7 @@ export function LoginPage() {
   return (
     <div className="auth-card">
       <h1>Sign in to BankLite</h1>
-      {state.loggedOut && <Alert kind="info" testId="logged-out-message">You have been signed out.</Alert>}
+      {justSignedOut && <Alert kind="info" testId="logged-out-message">You have been signed out.</Alert>}
       {state.registered && <Alert kind="success" testId="registered-message">Account created. Please sign in.</Alert>}
       {error && <Alert kind="error" testId="login-error">{error}</Alert>}
       <form onSubmit={onSubmit} noValidate aria-label="Sign in">

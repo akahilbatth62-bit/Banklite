@@ -1,14 +1,11 @@
-import { NavLink, Outlet, useNavigate } from 'react-router-dom';
+import { NavLink, Outlet } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
 
 export function Layout() {
   const { user, logout } = useAuth();
-  const navigate = useNavigate();
-
-  const handleLogout = async () => {
-    await logout();
-    navigate('/login', { state: { loggedOut: true } });
-  };
+  // The route guard redirects to /login once the user is cleared; the login page reads
+  // `justSignedOut` from the auth context to show the confirmation.
+  const handleLogout = () => logout();
 
   return (
     <>
