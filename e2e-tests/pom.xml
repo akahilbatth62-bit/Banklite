@@ -21,6 +21,8 @@
     <base.url>http://localhost:8080</base.url>
     <browser>chrome</browser>
     <headless>true</headless>
+    <!-- How many scenarios (= browsers) run at once. Lower it on small machines: -Dthreads=2 -->
+    <threads>4</threads>
   </properties>
 
   <dependencies>
@@ -98,6 +100,12 @@
           <includes>
             <include>**/RunCucumberTest.java</include>
           </includes>
+          <properties>
+            <property>
+              <name>dataproviderthreadcount</name>
+              <value>${threads}</value>
+            </property>
+          </properties>
           <systemPropertyVariables>
             <base.url>${base.url}</base.url>
             <browser>${browser}</browser>

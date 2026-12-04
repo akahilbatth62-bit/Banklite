@@ -6,7 +6,7 @@ import org.testng.annotations.DataProvider;
 
 /**
  * TestNG entry point for Cucumber. Each Gherkin scenario becomes a TestNG test.
- * parallel = true runs scenarios concurrently (thread count: -Ddataproviderthreadcount=N);
+ * parallel = true runs scenarios concurrently (thread count: -Dthreads=N, default 4);
  * this is safe because every scenario gets its own browser and its own test customer.
  *
  * Filter by tag: mvn test -Dcucumber.filter.tags="@smoke and not @a11y"
