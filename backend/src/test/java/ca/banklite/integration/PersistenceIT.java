@@ -33,6 +33,7 @@ class PersistenceIT extends PostgresIntegrationTestBase {
     @Autowired TransactionRepository transactionRepository;
     @Autowired TransactionQueryService queryService;
     @Autowired IntegrationFixtures fixtures;
+    @Autowired ca.banklite.service.TransactionService transactionService;
 
     @Test
     @DisplayName("TC-INT-05 Flyway migrations apply cleanly on PostgreSQL and Hibernate validates the schema")
@@ -77,6 +78,27 @@ class PersistenceIT extends PostgresIntegrationTestBase {
         var jan15 = queryService.history(c.user().getId(), c.chequing().getId(),
                 new TransactionFilter(day, day, null, null, null), 0, 20);
         assertThat(jan15.content()).extracting("description").containsExactly("late");
+    }
+
+    @Test
+    @DisplayName("TC-INT-10 Daily-limit sum is a BigDecimal zero for a customer with no transfers yet")
+    void dailyLimitSumWithNoRows() {
+        var c = fixtures.customer("0.00", "0.00");
+        Object sum = transactionRepository.sumExternalTransfersSince(c.user().getId(), Instant.EPOCH);
+        assertThat(sum).isInstanceOf(BigDecimal.class);
+        assertThat((BigDecimal) sum).isEqualByComparingTo("0");
+    }
+
+    @Test
+    @DisplayName("TC-INT-11 First-ever external transfer works on PostgreSQL")
+    void firstExternalTransferOnPostgres() {
+        var sender = fixtures.customer("100.00", "0.00");
+        var recipient = fixtures.customer("0.00", "0.00");
+        var response = transactionService.transfer(sender.user().getId(),
+                new ca.banklite.web.dto.MoneyDtos.TransferRequest(sender.chequing().getId(), null,
+                        recipient.user().getEmail(), new BigDecimal("25.00"), null), null);
+        assertThat(response.external()).isTrue();
+        assertThat(transactionService.remainingDailyLimit(sender.user().getId())).isEqualByComparingTo("2975.00");
     }
 
     @Test
